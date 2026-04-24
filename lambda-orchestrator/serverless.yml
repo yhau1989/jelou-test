@@ -1,0 +1,35 @@
+service: jelou-orchestrator
+
+frameworkVersion: "3"
+
+provider:
+  name: aws
+  runtime: nodejs20.x
+  stage: ${opt:stage, 'dev'}
+  region: ${opt:region, 'us-east-1'}
+  environment:
+    CUSTOMERS_API_BASE: ${env:CUSTOMERS_API_BASE}
+    ORDERS_API_BASE: ${env:ORDERS_API_BASE}
+    SERVICE_TOKEN: ${env:SERVICE_TOKEN}
+
+functions:
+  createAndConfirmOrder:
+    handler: src/handler.createAndConfirmOrder
+    description: Orchestrates customer validation, order creation and confirmation in one call
+    events:
+      - httpApi:
+          path: /orchestrator/create-and-confirm-order
+          method: POST
+
+useDotenv: true
+
+plugins:
+  - serverless-dotenv-plugin
+  - serverless-offline
+
+custom:
+  serverless-offline:
+    httpPort: 3003
+    lambdaPort: 3004
+    host: 0.0.0.0
+    noPrependStageInUrl: true

@@ -1,0 +1,420 @@
+{
+  "info": {
+    "name": "B2B Orders Backoffice",
+    "_postman_id": "b2b-orders-backoffice",
+    "description": "Colección completa para Customers API, Orders API y Lambda Orchestrator.\n\n**Setup:**\n1. Importar el environment `B2B Orders Backoffice - Local`\n2. Seleccionarlo en el selector de entorno de Postman\n3. Ejecutar \"Obtener JWT\" en cualquiera de las APIs — el token se guarda automáticamente en el environment\n4. Todos los requests protegidos heredan el token desde la autenticación de la colección",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    { "key": "customers_url", "value": "http://localhost:3001", "type": "string" },
+    { "key": "orders_url",    "value": "http://localhost:3002", "type": "string" },
+    { "key": "lambda_url",    "value": "http://localhost:3003", "type": "string" },
+    { "key": "token",         "value": "",                      "type": "string" },
+    { "key": "service_token", "value": "internal-service-token-change-me", "type": "string" },
+    { "key": "customer_id",   "value": "1",                     "type": "string" },
+    { "key": "order_id",      "value": "1",                     "type": "string" },
+    { "key": "product_id",    "value": "1",                     "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "Customers API",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{customers_url}}/health",
+              "host": ["{{customers_url}}"],
+              "path": ["health"]
+            },
+            "description": "Verifica que la Customers API está corriendo."
+          }
+        },
+        {
+          "name": "Obtener JWT (operador)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.token) {",
+                  "  pm.environment.set('token', res.token);",
+                  "  pm.collectionVariables.set('token', res.token);",
+                  "  console.log('Token guardado en el environment y en la colección.');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@example.com\",\n  \"password\": \"changeme123\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{customers_url}}/auth/token",
+              "host": ["{{customers_url}}"],
+              "path": ["auth", "token"]
+            },
+            "description": "Devuelve un JWT de operador. El token se guarda automáticamente en `{{token}}`."
+          }
+        },
+        {
+          "name": "Crear cliente",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Widgets Co.\",\n  \"email\": \"orders@widgets.co\",\n  \"phone\": \"+1-555-9999\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{customers_url}}/customers",
+              "host": ["{{customers_url}}"],
+              "path": ["customers"]
+            }
+          }
+        },
+        {
+          "name": "Listar clientes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{customers_url}}/customers?limit=20",
+              "host": ["{{customers_url}}"],
+              "path": ["customers"],
+              "query": [
+                { "key": "search", "value": "", "description": "Búsqueda por nombre", "disabled": true },
+                { "key": "cursor", "value": "", "description": "Cursor de paginación", "disabled": true },
+                { "key": "limit",  "value": "20", "description": "Máx resultados por página" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Obtener cliente por ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{customers_url}}/customers/{{customer_id}}",
+              "host": ["{{customers_url}}"],
+              "path": ["customers", "{{customer_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Actualizar cliente",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Widgets Co. Updated\",\n  \"phone\": \"+1-555-0001\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{customers_url}}/customers/{{customer_id}}",
+              "host": ["{{customers_url}}"],
+              "path": ["customers", "{{customer_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Eliminar cliente (soft-delete)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{customers_url}}/customers/{{customer_id}}",
+              "host": ["{{customers_url}}"],
+              "path": ["customers", "{{customer_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Consulta interna de cliente (SERVICE_TOKEN)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{service_token}}" }
+            ],
+            "url": {
+              "raw": "{{customers_url}}/internal/customers/{{customer_id}}",
+              "host": ["{{customers_url}}"],
+              "path": ["internal", "customers", "{{customer_id}}"]
+            },
+            "description": "Endpoint interno. Usa SERVICE_TOKEN, no el JWT de operador."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Orders API",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{orders_url}}/health",
+              "host": ["{{orders_url}}"],
+              "path": ["health"]
+            }
+          }
+        },
+        {
+          "name": "Obtener JWT (operador)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.token) {",
+                  "  pm.environment.set('token', res.token);",
+                  "  pm.collectionVariables.set('token', res.token);",
+                  "  console.log('Token guardado en el environment y en la colección.');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@example.com\",\n  \"password\": \"changeme123\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{orders_url}}/auth/token",
+              "host": ["{{orders_url}}"],
+              "path": ["auth", "token"]
+            },
+            "description": "Devuelve un JWT de operador. El token se guarda automáticamente en `{{token}}`."
+          }
+        },
+        {
+          "name": "Productos",
+          "item": [
+            {
+              "name": "Crear producto",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"sku\": \"WIDGET-C\",\n  \"name\": \"Widget Type C\",\n  \"price_cents\": 59900,\n  \"stock\": 75\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{orders_url}}/products",
+                  "host": ["{{orders_url}}"],
+                  "path": ["products"]
+                }
+              }
+            },
+            {
+              "name": "Listar productos",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{orders_url}}/products?limit=20",
+                  "host": ["{{orders_url}}"],
+                  "path": ["products"],
+                  "query": [
+                    { "key": "search", "value": "", "disabled": true },
+                    { "key": "cursor", "value": "", "disabled": true },
+                    { "key": "limit",  "value": "20" }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Obtener producto por ID",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{orders_url}}/products/{{product_id}}",
+                  "host": ["{{orders_url}}"],
+                  "path": ["products", "{{product_id}}"]
+                }
+              }
+            },
+            {
+              "name": "Actualizar precio / stock",
+              "request": {
+                "method": "PATCH",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"price_cents\": 69900,\n  \"stock\": 50\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{orders_url}}/products/{{product_id}}",
+                  "host": ["{{orders_url}}"],
+                  "path": ["products", "{{product_id}}"]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "Órdenes",
+          "item": [
+            {
+              "name": "Crear orden",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "const res = pm.response.json();",
+                      "if (res.data && res.data.id) {",
+                      "  pm.environment.set('order_id', String(res.data.id));",
+                      "  pm.collectionVariables.set('order_id', String(res.data.id));",
+                      "  console.log('order_id guardado:', res.data.id);",
+                      "}"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"customer_id\": 1,\n  \"items\": [\n    { \"product_id\": 1, \"qty\": 2 }\n  ]\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{orders_url}}/orders",
+                  "host": ["{{orders_url}}"],
+                  "path": ["orders"]
+                },
+                "description": "El order_id se guarda automáticamente en `{{order_id}}`."
+              }
+            },
+            {
+              "name": "Listar órdenes",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{orders_url}}/orders?limit=20",
+                  "host": ["{{orders_url}}"],
+                  "path": ["orders"],
+                  "query": [
+                    { "key": "status", "value": "CONFIRMED", "description": "CREATED | CONFIRMED | CANCELED", "disabled": true },
+                    { "key": "from",   "value": "2026-01-01T00:00:00Z", "disabled": true },
+                    { "key": "to",     "value": "2026-12-31T23:59:59Z", "disabled": true },
+                    { "key": "cursor", "value": "", "disabled": true },
+                    { "key": "limit",  "value": "20" }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "Obtener orden por ID",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{orders_url}}/orders/{{order_id}}",
+                  "host": ["{{orders_url}}"],
+                  "path": ["orders", "{{order_id}}"]
+                }
+              }
+            },
+            {
+              "name": "Confirmar orden (idempotente)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Idempotency-Key",
+                    "value": "unique-key-abc-123",
+                    "description": "Cambiar por un valor único por operación"
+                  }
+                ],
+                "url": {
+                  "raw": "{{orders_url}}/orders/{{order_id}}/confirm",
+                  "host": ["{{orders_url}}"],
+                  "path": ["orders", "{{order_id}}", "confirm"]
+                },
+                "description": "Repetir con el mismo X-Idempotency-Key devuelve la misma respuesta cacheada."
+              }
+            },
+            {
+              "name": "Cancelar orden",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{orders_url}}/orders/{{order_id}}/cancel",
+                  "host": ["{{orders_url}}"],
+                  "path": ["orders", "{{order_id}}", "cancel"]
+                },
+                "description": "CREATED: cancela y restaura stock. CONFIRMED: solo dentro de los primeros 10 minutos."
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Lambda Orchestrator",
+      "item": [
+        {
+          "name": "Crear y confirmar orden",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_id\": 1,\n  \"items\": [\n    { \"product_id\": 2, \"qty\": 3 }\n  ],\n  \"idempotency_key\": \"abc-123\",\n  \"correlation_id\": \"req-789\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{lambda_url}}/orchestrator/create-and-confirm-order",
+              "host": ["{{lambda_url}}"],
+              "path": ["orchestrator", "create-and-confirm-order"]
+            },
+            "description": "Orquesta: valida cliente → crea orden → confirma orden. Devuelve JSON consolidado con cliente + orden confirmada."
+          }
+        }
+      ]
+    }
+  ]
+}

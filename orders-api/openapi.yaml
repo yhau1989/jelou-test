@@ -1,0 +1,422 @@
+openapi: 3.0.3
+
+info:
+  title: Orders API
+  version: 1.0.0
+  description: Manages products, stock, and B2B orders for the backoffice system.
+
+servers:
+  - url: http://localhost:3002
+    description: Local development
+
+security:
+  - BearerAuth: []
+
+paths:
+  /health:
+    get:
+      summary: Health check
+      security: []
+      responses:
+        "200":
+          description: Service is up
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+
+  /auth/token:
+    post:
+      summary: Obtain a JWT for backoffice operators
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthRequest"
+      responses:
+        "200":
+          description: JWT issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /products:
+    post:
+      summary: Create a product
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProduct"
+            example:
+              sku: WIDGET-C
+              name: Widget Type C
+              price_cents: 59900
+              stock: 75
+      responses:
+        "201":
+          description: Product created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductEnvelope"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    get:
+      summary: List products (cursor-paginated)
+      parameters:
+        - $ref: "#/components/parameters/search"
+        - $ref: "#/components/parameters/cursor"
+        - $ref: "#/components/parameters/limit"
+      responses:
+        "200":
+          description: Paginated product list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductList"
+
+  /products/{id}:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    get:
+      summary: Get a product by ID
+      responses:
+        "200":
+          description: Product found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductEnvelope"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      summary: Update product price and/or stock
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProduct"
+      responses:
+        "200":
+          description: Updated product
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductEnvelope"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /orders:
+    post:
+      summary: Create an order
+      description: >
+        Validates the customer via the Customers API, verifies stock for each line item,
+        creates the order in CREATED status, and decrements stock — all in a single transaction.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrder"
+            example:
+              customer_id: 1
+              items:
+                - product_id: 1
+                  qty: 3
+      responses:
+        "201":
+          description: Order created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    get:
+      summary: List orders (filtered, cursor-paginated)
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [CREATED, CONFIRMED, CANCELED]
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - $ref: "#/components/parameters/cursor"
+        - $ref: "#/components/parameters/limit"
+      responses:
+        "200":
+          description: Paginated order list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderList"
+
+  /orders/{id}:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    get:
+      summary: Get an order by ID (includes line items)
+      responses:
+        "200":
+          description: Order with items
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderWithItemsEnvelope"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /orders/{id}/confirm:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    post:
+      summary: Confirm an order (idempotent)
+      parameters:
+        - name: X-Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 255
+      responses:
+        "200":
+          description: Order confirmed (or already confirmed — same response)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderWithItemsEnvelope"
+        "400":
+          description: Missing X-Idempotency-Key header
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Key already being processed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /orders/{id}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/id"
+    post:
+      summary: Cancel an order
+      description: >
+        CREATED orders: cancel and restore stock.
+        CONFIRMED orders: cancel only within 10 minutes of creation.
+      responses:
+        "200":
+          description: Order canceled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderEnvelope"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Operator JWT or shared SERVICE_TOKEN
+
+  parameters:
+    id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    search:
+      name: search
+      in: query
+      schema:
+        type: string
+        maxLength: 255
+    cursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+    limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+
+  schemas:
+    Health:
+      type: object
+      properties:
+        status: { type: string, example: ok }
+        service: { type: string, example: orders-api }
+
+    AuthRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+
+    AuthResponse:
+      type: object
+      properties:
+        token: { type: string }
+        expiresIn: { type: integer, example: 3600 }
+
+    Product:
+      type: object
+      properties:
+        id: { type: integer }
+        sku: { type: string }
+        name: { type: string }
+        priceCents: { type: integer }
+        stock: { type: integer }
+        createdAt: { type: string, format: date-time }
+
+    ProductEnvelope:
+      type: object
+      properties:
+        data: { $ref: "#/components/schemas/Product" }
+
+    ProductList:
+      type: object
+      properties:
+        data: { type: array, items: { $ref: "#/components/schemas/Product" } }
+        nextCursor: { type: string, nullable: true }
+
+    CreateProduct:
+      type: object
+      required: [sku, name, price_cents]
+      properties:
+        sku: { type: string, maxLength: 100 }
+        name: { type: string, maxLength: 255 }
+        price_cents: { type: integer, minimum: 1 }
+        stock: { type: integer, minimum: 0, default: 0 }
+
+    UpdateProduct:
+      type: object
+      properties:
+        price_cents: { type: integer, minimum: 1 }
+        stock: { type: integer, minimum: 0 }
+
+    OrderItem:
+      type: object
+      properties:
+        id: { type: integer }
+        orderId: { type: integer }
+        productId: { type: integer }
+        qty: { type: integer }
+        unitPriceCents: { type: integer }
+        subtotalCents: { type: integer }
+
+    Order:
+      type: object
+      properties:
+        id: { type: integer }
+        customerId: { type: integer }
+        status: { type: string, enum: [CREATED, CONFIRMED, CANCELED] }
+        totalCents: { type: integer }
+        createdAt: { type: string, format: date-time }
+
+    OrderEnvelope:
+      type: object
+      properties:
+        data: { $ref: "#/components/schemas/Order" }
+
+    OrderWithItemsEnvelope:
+      type: object
+      properties:
+        data:
+          allOf:
+            - $ref: "#/components/schemas/Order"
+            - type: object
+              properties:
+                items:
+                  type: array
+                  items: { $ref: "#/components/schemas/OrderItem" }
+
+    OrderList:
+      type: object
+      properties:
+        data: { type: array, items: { $ref: "#/components/schemas/Order" } }
+        nextCursor: { type: string, nullable: true }
+
+    CreateOrder:
+      type: object
+      required: [customer_id, items]
+      properties:
+        customer_id: { type: integer, minimum: 1 }
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [product_id, qty]
+            properties:
+              product_id: { type: integer, minimum: 1 }
+              qty: { type: integer, minimum: 1 }
+
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid token
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: Duplicate resource
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    ValidationError:
+      description: Request body failed validation
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error: { type: string }
+              issues: { type: array, items: { type: object } }
