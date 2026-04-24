@@ -392,3 +392,11 @@ jelou-test/
 ├── B2B-Orders-Backoffice.postman_environment.json
 └── README.md
 ```
+
+## Adjuntos
+
+![alt text](<Screenshot 2026-04-23 at 23.38.39.png>)
+
+![alt text](<Screenshot 2026-04-23 at 23.46.11.png>)
+
+![alt text](<Screenshot 2026-04-23 at 23.46.29.png>)
